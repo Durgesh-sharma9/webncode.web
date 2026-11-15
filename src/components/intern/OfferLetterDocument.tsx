@@ -1,5 +1,6 @@
 import { forwardRef } from 'react'
 import { type InternItem } from '../../pages/admin/types'
+import { CompanySealStamp } from './CompanySealStamp'
 
 interface OfferLetterDocumentProps {
   intern: InternItem
@@ -53,7 +54,7 @@ export const OfferLetterDocument = forwardRef<HTMLDivElement, OfferLetterDocumen
                   ;(e.target as HTMLElement).style.display = 'none'
                 }}
               />
-              <div>
+              <div className="relative">
                 <h1 className="text-[22px] font-black tracking-tight text-[#0f172a] leading-none mb-1">
                   Web n Code Technologies
                 </h1>
@@ -215,6 +216,11 @@ export const OfferLetterDocument = forwardRef<HTMLDivElement, OfferLetterDocumen
                 <p className="font-bold text-[#0f172a] text-[13px]">Mr. Narendra Singh Chaudhary</p>
                 <p className="text-[#475569] text-[12px] font-medium">(Founder/Director)</p>
               </div>
+            </div>
+
+            {/* Official Web n Code Seal Stamp (Right Side) */}
+            <div className="pr-6 pb-2">
+              <CompanySealStamp size={145} tilt={-6} opacity={0.92} />
             </div>
           </div>
         </div>

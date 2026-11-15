@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="500" height="500">
+  <defs>
+    <!-- Top arc path (clockwise from 9 o'clock to 3 o'clock) -->
+    <path id="topArc" d="M 68 250 A 182 182 0 1 1 432 250" fill="none" />
+    <!-- Bottom arc path (clockwise from 3 o'clock to 9 o'clock) -->
+    <path id="bottomArc" d="M 432 250 A 182 182 0 0 1 68 250" fill="none" />
+  </defs>
+
+  <g fill="#0b3b95" stroke="#0b3b95" font-family="'Arial Black', 'Impact', 'Segoe UI Black', sans-serif">
+    <!-- Outer thick ring -->
+    <circle cx="250" cy="250" r="236" fill="none" stroke="#0b3b95" stroke-width="6.5" />
+    
+    <!-- Outer thin ring -->
+    <circle cx="250" cy="250" r="224" fill="none" stroke="#0b3b95" stroke-width="2" />
+    
+    <!-- Decorative beaded/serrated middle ring -->
+    <circle cx="250" cy="250" r="216" fill="none" stroke="#0b3b95" stroke-width="3" stroke-dasharray="3.5 4.5" />
+    
+    <!-- Inner double rings -->
+    <circle cx="250" cy="250" r="142" fill="none" stroke="#0b3b95" stroke-width="3" />
+    <circle cx="250" cy="250" r="134" fill="none" stroke="#0b3b95" stroke-width="1.5" />
+
+    <!-- Top curved text: WEB N CODE TECHNOLOGIES -->
+    <text font-size="28" font-weight="900" letter-spacing="4px" fill="#0b3b95" stroke="none">
+      <textPath href="#topArc" startOffset="50%" text-anchor="middle">
+        WEB N CODE TECHNOLOGIES
+      </textPath>
+    </text>
+
+    <!-- Bottom curved text: OFFICIAL SEAL • JAIPUR -->
+    <text font-size="23" font-weight="900" letter-spacing="4px" fill="#0b3b95" stroke="none">
+      <textPath href="#bottomArc" startOffset="50%" text-anchor="middle">
+        ★ OFFICIAL SEAL • JAIPUR ★
+      </textPath>
+    </text>
+
+    <!-- Left & Right Separator 5-point Stars -->
+    <g fill="#0b3b95" stroke="none">
+      <!-- Left Star -->
+      <polygon points="56,250 59,257 66,257 60,261 62,268 56,264 50,268 52,261 46,257 53,257" />
+      <!-- Right Star -->
+      <polygon points="444,250 447,257 454,257 448,261 450,268 444,264 438,268 440,261 434,257 441,257" />
+    </g>
+
+    <!-- Center Top Stars -->
+    <g fill="#0b3b95" stroke="none" transform="translate(250, 152)">
+      <polygon points="0,-8 2.5,-1 9,-1 4,3 6,9 0,5 -6,9 -4,3 -9,-1 -2.5,-1" />
+      <polygon points="-24,-5 -22,0 -16,0 -21,4 -19,9 -24,6 -29,9 -27,4 -32,0 -26,0" transform="scale(0.8)" />
+      <polygon points="24,-5 26,0 32,0 27,4 29,9 24,6 19,9 21,4 16,0 22,0" transform="scale(0.8)" />
+    </g>
+
+    <!-- Center Brand Logo Mark: < W > in authentic stamp stroke -->
+    <g transform="translate(162, 168) scale(4.4)" fill="none" stroke="#0b3b95" stroke-linecap="round" stroke-linejoin="round">
+      <!-- Left bracket < -->
+      <path d="M10 8L4 16L10 24" stroke-width="2.6" />
+      <!-- Central W -->
+      <path d="M14 8L17.5 24L20 13L22.5 24L26 8" stroke-width="2.9" />
+      <!-- Right bracket > -->
+      <path d="M30 8L36 16L30 24" stroke-width="2.6" />
+    </g>
+
+    <!-- Center Text: ESTD. 2026 -->
+    <text x="250" y="302" font-size="14.5" font-weight="900" letter-spacing="3px" text-anchor="middle" fill="#0b3b95" stroke="none">
+      • ESTD. 2026 •
+    </text>
+    
+    <!-- Center Text: VERIFIED & SEALED -->
+    <text x="250" y="328" font-size="15" font-weight="900" letter-spacing="2.8px" text-anchor="middle" fill="#0b3b95" stroke="none">
+      AUTHORIZED SIGNATORY
+    </text>
+  </g>
+</svg>

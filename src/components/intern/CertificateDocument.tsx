@@ -1,5 +1,6 @@
 import { forwardRef, useState, useEffect } from 'react'
 import QRCode from 'qrcode'
+import { CompanySealStamp } from './CompanySealStamp'
 import { type InternItem } from '../../pages/admin/types'
 
 interface CertificateDocumentProps {
@@ -136,6 +137,17 @@ export const CertificateDocument = forwardRef<HTMLDivElement, CertificateDocumen
               {intern.certificateRef || 'WNC/SI/FSD/26/023'}
             </span>
           </p>
+        </div>
+
+        {/* Official Web n Code Technologies Seal Stamp (Right Side) */}
+        <div
+          className="absolute z-10 pointer-events-none"
+          style={{
+            top: '68.0%',
+            left: '74.0%'
+          }}
+        >
+          <CompanySealStamp size={118} tilt={-6} opacity={0.92} />
         </div>
 
         {/* Scannable Dynamic QR Code (Bottom Right - Aligned flush with Date & Ref at left: 56.0%) */}
