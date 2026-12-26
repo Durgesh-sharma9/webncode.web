@@ -18,6 +18,7 @@ import TermsOfService from './pages/TermsOfService'
 import RefundPolicy from './pages/RefundPolicy'
 import ShippingPolicy from './pages/ShippingPolicy'
 import VerifyCertificate from './pages/VerifyCertificate'
+import SmhubAuth from './pages/SmhubAuth'
 
 // Admin Portal Pages
 import AdminLayout from './pages/admin/AdminLayout'
@@ -84,6 +85,8 @@ export default function App() {
 
           {/* Dedicated Login Route */}
           <Route path="login" element={<Login />} />
+          <Route path="smhub" element={<SmhubAuth />} />
+          <Route path="smhub-auth" element={<SmhubAuth />} />
           <Route path="superadmin" element={<Navigate to="/admin" replace />} />
 
           {/* Modular Admin Portal Layout & Sub-routes */}
