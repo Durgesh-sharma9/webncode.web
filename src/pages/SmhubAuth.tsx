@@ -6,7 +6,6 @@ import {
   signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
-  signInAnonymously,
   onAuthStateChanged,
   signOut,
   type User,
@@ -149,13 +148,21 @@ export default function SmhubAuth() {
 
   const [payingPlan, setPayingPlan] = useState<string | null>(null)
   const [payMsg, setPayMsg] = useState('')
-  const [requestedPlan] = useState<string>(() => {
+  const [urlParams] = useState(() => {
     try {
-      return new URLSearchParams(window.location.search).get('plan') || ''
+      const p = new URLSearchParams(window.location.search)
+      return {
+        plan: p.get('plan') || '',
+        schoolId: p.get('schoolId') || '',
+        schoolName: p.get('schoolName') || '',
+        email: p.get('email') || '',
+      }
     } catch {
-      return ''
+      return { plan: '', schoolId: '', schoolName: '', email: '' }
     }
   })
+  const requestedPlan = urlParams.plan
+  const [showWebLogin, setShowWebLogin] = useState(false)
 
   useEffect(() => {
     if (!school) return
@@ -203,9 +210,10 @@ export default function SmhubAuth() {
       document.body.appendChild(script)
     })
 
-  const handleUpgradePlan = async (planId: 'monthly_49' | 'yearly_199') => {
-    if (!user || !school || user.isAnonymous) {
-      setError('Please sign in with your school account (not Demo) to purchase a plan.')
+  const handleUpgradePlan = async (planId: 'monthly_49' | 'yearly_199', targetSchoolId?: string) => {
+    const activeSchoolId = targetSchoolId || school?.schoolId || urlParams.schoolId
+    if (!activeSchoolId || (user?.isAnonymous && !targetSchoolId && !urlParams.schoolId)) {
+      setError('Please sign in with your school account to purchase a plan.')
       return
     }
     setError('')
@@ -215,14 +223,15 @@ export default function SmhubAuth() {
       const ok = await loadRazorpayScript()
       if (!ok) throw new Error('Failed to load Razorpay checkout SDK.')
 
-      const idToken = await user.getIdToken()
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      if (user && !user.isAnonymous) {
+        const idToken = await user.getIdToken()
+        headers.Authorization = `Bearer ${idToken}`
+      }
       const orderRes = await fetch('/api/campusfix/create-order', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({ planId, schoolId: school.schoolId }),
+        headers,
+        body: JSON.stringify({ planId, schoolId: activeSchoolId }),
       })
       const orderData = await orderRes.json()
       if (!orderRes.ok || !orderData.ok) {
@@ -238,26 +247,27 @@ export default function SmhubAuth() {
         description: planId === 'yearly_199' ? 'Yearly Pro Plan (₹199/year)' : 'Monthly Pro Plan (₹49/month)',
         order_id: orderData.orderId,
         prefill: {
-          name: school.schoolName,
-          email: user.email || '',
+          name: school?.schoolName || urlParams.schoolName || 'School Admin',
+          email: user?.email || urlParams.email || '',
         },
-        theme: { color: '#6D5BFF' },
+        theme: { color: '#0F2952' },
         handler: async (resp: {
           razorpay_order_id: string
           razorpay_payment_id: string
           razorpay_signature: string
         }) => {
           try {
-            const freshToken = await user.getIdToken()
+            const verifyHeaders: Record<string, string> = { 'Content-Type': 'application/json' }
+            if (user && !user.isAnonymous) {
+              const freshToken = await user.getIdToken()
+              verifyHeaders.Authorization = `Bearer ${freshToken}`
+            }
             const verifyRes = await fetch('/api/campusfix/verify-payment', {
               method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${freshToken}`,
-              },
+              headers: verifyHeaders,
               body: JSON.stringify({
                 planId,
-                schoolId: school.schoolId,
+                schoolId: activeSchoolId,
                 razorpay_order_id: resp.razorpay_order_id,
                 razorpay_payment_id: resp.razorpay_payment_id,
                 razorpay_signature: resp.razorpay_signature,
@@ -267,7 +277,7 @@ export default function SmhubAuth() {
             if (!verifyRes.ok || !verifyData.ok) {
               setError(verifyData.message || 'Payment verification failed.')
             } else {
-              setPayMsg('Payment verified! Your CampusFix plan is now active and synced to the Android app.')
+              setPayMsg('Payment verified! Your CampusFix plan is now active and unlocked in the Android app.')
             }
           } catch (e: unknown) {
             setError(e instanceof Error ? e.message : 'Payment verification error.')
@@ -294,15 +304,6 @@ export default function SmhubAuth() {
       await signInWithPopup(auth, provider)
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Google Sign-In failed.')
-    }
-  }
-
-  const handleDemoLogin = async () => {
-    setError('')
-    try {
-      await signInAnonymously(auth)
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Demo login failed.')
     }
   }
 
@@ -611,15 +612,106 @@ export default function SmhubAuth() {
     )
   }
 
+  // Direct App-Redirect Checkout (no re-login needed)
+  if (!user && urlParams.schoolId && !showWebLogin) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
+        <div className="w-full max-w-lg space-y-4">
+          <div className="text-center space-y-1">
+            <h1 className="text-2xl font-extrabold text-[#0F2952]">
+              Campus<span className="text-[#F97316]">Fix</span> Checkout
+            </h1>
+            <p className="text-xs text-slate-600 font-semibold">
+              {urlParams.schoolName || 'Your School'} • ID: {urlParams.schoolId}
+            </p>
+          </div>
+
+          {error && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
+              {error}
+            </div>
+          )}
+          {payMsg && (
+            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-bold text-center">
+              {payMsg}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div
+              className={`bg-white rounded-2xl p-5 shadow-sm flex flex-col justify-between border-2 ${
+                requestedPlan === 'monthly_49' ? 'border-[#0F2952]' : 'border-slate-200'
+              }`}
+            >
+              <div>
+                <div className="text-xs font-bold text-indigo-600 uppercase">Monthly Pro</div>
+                <div className="text-3xl font-extrabold text-slate-900 mt-1">
+                  ₹49 <span className="text-xs font-semibold text-slate-500">/ month</span>
+                </div>
+                <p className="text-xs text-slate-600 mt-2">
+                  Unlimited tasks &amp; vendors for 30 days.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={payingPlan !== null}
+                onClick={() => handleUpgradePlan('monthly_49', urlParams.schoolId)}
+                className="mt-4 w-full py-2.5 rounded-xl bg-[#0F2952] text-white text-xs font-bold shadow disabled:opacity-50"
+              >
+                {payingPlan === 'monthly_49' ? 'Opening Razorpay...' : 'Pay ₹49 with Razorpay'}
+              </button>
+            </div>
+
+            <div
+              className={`bg-white rounded-2xl p-5 shadow-sm flex flex-col justify-between border-2 relative ${
+                requestedPlan === 'yearly_199' ? 'border-emerald-600' : 'border-emerald-300'
+              }`}
+            >
+              <span className="absolute -top-2.5 right-3 bg-emerald-600 text-white text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">
+                BEST VALUE
+              </span>
+              <div>
+                <div className="text-xs font-bold text-emerald-700 uppercase">Yearly Pro</div>
+                <div className="text-3xl font-extrabold text-slate-900 mt-1">
+                  ₹199 <span className="text-xs font-semibold text-slate-500">/ year</span>
+                </div>
+                <p className="text-xs text-slate-600 mt-2">
+                  Unlimited tasks &amp; vendors for 365 days. Save ₹389/yr.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={payingPlan !== null}
+                onClick={() => handleUpgradePlan('yearly_199', urlParams.schoolId)}
+                className="mt-4 w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold shadow disabled:opacity-50"
+              >
+                {payingPlan === 'yearly_199' ? 'Opening Razorpay...' : 'Pay ₹199 with Razorpay'}
+              </button>
+            </div>
+          </div>
+
+          <div className="text-center">
+            <button
+              type="button"
+              onClick={() => setShowWebLogin(true)}
+              className="text-xs text-slate-500 underline hover:text-slate-800"
+            >
+              Or sign in to view full school dashboard
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
-    <div className="min-h-screen bg-[#FCF3F6] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
       <div className="w-full max-w-md space-y-4">
         <div className="text-center space-y-1">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-[#6D5BFF] to-[#EC4899] text-white font-extrabold text-xl flex items-center justify-center shadow-md">
-            SM
-          </div>
-          <h1 className="text-2xl font-extrabold text-slate-900">School Maintenance Hub</h1>
-          <p className="text-xs text-slate-500">Multi-School SaaS • Web &amp; Android Google Auth</p>
+          <h1 className="text-2xl font-extrabold text-[#0F2952]">
+            Campus<span className="text-[#F97316]">Fix</span>
+          </h1>
+          <p className="text-xs text-slate-500">Vendor &amp; Task Management Portal</p>
         </div>
 
         {error && (
