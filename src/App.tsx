@@ -20,6 +20,7 @@ import ShippingPolicy from './pages/ShippingPolicy'
 import VerifyCertificate from './pages/VerifyCertificate'
 import SmhubAuth from './pages/SmhubAuth'
 import SmhubPrivacy from './pages/SmhubPrivacy'
+import SmhubAdmin from './pages/SmhubAdmin'
 
 // Admin Portal Pages
 import AdminLayout from './pages/admin/AdminLayout'
@@ -88,6 +89,7 @@ export default function App() {
           <Route path="login" element={<Login />} />
           <Route path="smhub" element={<SmhubAuth />} />
           <Route path="smhub-auth" element={<SmhubAuth />} />
+          <Route path="smhub-admin" element={<SmhubAdmin />} />
           <Route path="smhub-privacy" element={<SmhubPrivacy />} />
           <Route path="superadmin" element={<Navigate to="/admin" replace />} />
 
