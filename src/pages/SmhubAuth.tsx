@@ -672,25 +672,27 @@ export default function SmhubAuth() {
             </div>
           </form>
         ) : (
-          <div className="bg-white border border-[#F1E4EA] rounded-2xl p-5 shadow-sm space-y-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+            {(requestedPlan === 'monthly_49' || requestedPlan === 'yearly_199') && (
+              <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-semibold">
+                Sign in with your school account to activate{' '}
+                <strong>
+                  {requestedPlan === 'yearly_199' ? 'Yearly Pro Plan (₹199/year)' : 'Monthly Pro Plan (₹49/month)'}
+                </strong>
+                .
+              </div>
+            )}
+
             <button
               type="button"
               onClick={handleGoogleLogin}
-              className="w-full py-2.5 px-4 rounded-xl border border-[#E5D6DE] bg-white hover:bg-slate-50 flex items-center justify-center gap-2.5 font-bold text-sm text-slate-800 shadow-sm"
+              className="w-full py-2.5 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center gap-2.5 font-bold text-sm text-slate-800 shadow-sm"
             >
               <span className="text-blue-600 font-extrabold text-base">G</span>
               <span>Continue with Google</span>
             </button>
 
-            <button
-              type="button"
-              onClick={handleDemoLogin}
-              className="w-full py-2 px-4 rounded-xl bg-[#F3EEFF] text-[#5B21B6] font-bold text-xs border border-purple-200 hover:bg-purple-100"
-            >
-              ⚡ Quick Demo Login (JD International School)
-            </button>
-
-            <div className="flex bg-[#FBF7F9] p-1 rounded-xl border border-[#F1E4EA]">
+            <div className="flex bg-slate-100 p-1 rounded-xl">
               <button
                 type="button"
                 onClick={() => setMode('login')}
