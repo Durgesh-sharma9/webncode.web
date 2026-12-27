@@ -149,6 +149,13 @@ export default function SmhubAuth() {
 
   const [payingPlan, setPayingPlan] = useState<string | null>(null)
   const [payMsg, setPayMsg] = useState('')
+  const [requestedPlan] = useState<string>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('plan') || ''
+    } catch {
+      return ''
+    }
+  })
 
   useEffect(() => {
     if (!school) return
@@ -461,6 +468,11 @@ export default function SmhubAuth() {
           {payMsg && (
             <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">
               {payMsg}
+            </div>
+          )}
+          {(requestedPlan === 'monthly_49' || requestedPlan === 'yearly_199') && (
+            <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-semibold">
+              Selected from CampusFix App: {requestedPlan === 'yearly_199' ? 'Yearly Pro Plan (₹199/yr)' : 'Monthly Pro Plan (₹49/mo)'} — Click the Pay button below to activate.
             </div>
           )}
 
