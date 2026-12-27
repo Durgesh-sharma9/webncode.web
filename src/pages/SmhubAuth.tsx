@@ -39,6 +39,10 @@ interface SchoolMeta {
   schoolName: string
   campusSub: string
   isActive: boolean
+  planId?: string
+  planStatus?: string
+  planExpiresAt?: number
+  trialStartedAt?: number
 }
 
 interface TaskItem {
@@ -97,6 +101,9 @@ export default function SmhubAuth() {
           schoolName: 'JD International School',
           campusSub: 'Main Campus • Maintenance Hub',
           isActive: true,
+          planId: 'trial',
+          planStatus: 'active',
+          planExpiresAt: Date.now() + 14 * 86400000,
         })
         setNeedsSetup(false)
         setLoading(false)
@@ -120,6 +127,10 @@ export default function SmhubAuth() {
               schoolName: d.schoolName || 'School',
               campusSub: d.campusSub || 'Main Campus • Maintenance Hub',
               isActive: true,
+              planId: d.planId || 'trial',
+              planStatus: d.planStatus || 'active',
+              planExpiresAt: typeof d.planExpiresAt === 'number' ? d.planExpiresAt : 0,
+              trialStartedAt: typeof d.trialStartedAt === 'number' ? d.trialStartedAt : 0,
             })
             setNeedsSetup(false)
           } else {
@@ -136,8 +147,29 @@ export default function SmhubAuth() {
     return () => unsub()
   }, [])
 
+  const [payingPlan, setPayingPlan] = useState<string | null>(null)
+  const [payMsg, setPayMsg] = useState('')
+
   useEffect(() => {
     if (!school) return
+    const unsubSchool = onSnapshot(doc(db, 'schools', school.schoolId), (snap) => {
+      if (snap.exists()) {
+        const d = snap.data()
+        setSchool((prev) =>
+          prev
+            ? {
+                ...prev,
+                schoolName: d.schoolName || prev.schoolName,
+                campusSub: d.campusSub || prev.campusSub,
+                planId: d.planId || 'trial',
+                planStatus: d.planStatus || 'active',
+                planExpiresAt: typeof d.planExpiresAt === 'number' ? d.planExpiresAt : prev.planExpiresAt,
+                trialStartedAt: typeof d.trialStartedAt === 'number' ? d.trialStartedAt : prev.trialStartedAt,
+              }
+            : prev
+        )
+      }
+    })
     const unsubTasks = onSnapshot(collection(db, 'schools', school.schoolId, 'tasks'), (snap) => {
       setTasks(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<TaskItem, 'id'>) })))
     })
@@ -145,10 +177,107 @@ export default function SmhubAuth() {
       setVendors(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<VendorItem, 'id'>) })))
     })
     return () => {
+      unsubSchool()
       unsubTasks()
       unsubVendors()
     }
-  }, [school])
+  }, [school?.schoolId])
+
+  const loadRazorpayScript = () =>
+    new Promise<boolean>((resolve) => {
+      if ((window as unknown as { Razorpay?: unknown }).Razorpay) {
+        resolve(true)
+        return
+      }
+      const script = document.createElement('script')
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js'
+      script.onload = () => resolve(true)
+      script.onerror = () => resolve(false)
+      document.body.appendChild(script)
+    })
+
+  const handleUpgradePlan = async (planId: 'monthly_49' | 'yearly_199') => {
+    if (!user || !school || user.isAnonymous) {
+      setError('Please sign in with your school account (not Demo) to purchase a plan.')
+      return
+    }
+    setError('')
+    setPayMsg('')
+    setPayingPlan(planId)
+    try {
+      const ok = await loadRazorpayScript()
+      if (!ok) throw new Error('Failed to load Razorpay checkout SDK.')
+
+      const idToken = await user.getIdToken()
+      const orderRes = await fetch('/api/campusfix/create-order', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ planId, schoolId: school.schoolId }),
+      })
+      const orderData = await orderRes.json()
+      if (!orderRes.ok || !orderData.ok) {
+        throw new Error(orderData.message || 'Could not create payment order.')
+      }
+
+      const RazorpayCtor = (window as unknown as { Razorpay: new (opts: Record<string, unknown>) => { open: () => void } }).Razorpay
+      const rzp = new RazorpayCtor({
+        key: orderData.keyId,
+        amount: orderData.amount,
+        currency: orderData.currency || 'INR',
+        name: 'CampusFix • Web n Code',
+        description: planId === 'yearly_199' ? 'Yearly Pro Plan (₹199/year)' : 'Monthly Pro Plan (₹49/month)',
+        order_id: orderData.orderId,
+        prefill: {
+          name: school.schoolName,
+          email: user.email || '',
+        },
+        theme: { color: '#6D5BFF' },
+        handler: async (resp: {
+          razorpay_order_id: string
+          razorpay_payment_id: string
+          razorpay_signature: string
+        }) => {
+          try {
+            const freshToken = await user.getIdToken()
+            const verifyRes = await fetch('/api/campusfix/verify-payment', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${freshToken}`,
+              },
+              body: JSON.stringify({
+                planId,
+                schoolId: school.schoolId,
+                razorpay_order_id: resp.razorpay_order_id,
+                razorpay_payment_id: resp.razorpay_payment_id,
+                razorpay_signature: resp.razorpay_signature,
+              }),
+            })
+            const verifyData = await verifyRes.json()
+            if (!verifyRes.ok || !verifyData.ok) {
+              setError(verifyData.message || 'Payment verification failed.')
+            } else {
+              setPayMsg('Payment verified! Your CampusFix plan is now active and synced to the Android app.')
+            }
+          } catch (e: unknown) {
+            setError(e instanceof Error ? e.message : 'Payment verification error.')
+          } finally {
+            setPayingPlan(null)
+          }
+        },
+        modal: {
+          ondismiss: () => setPayingPlan(null),
+        },
+      })
+      rzp.open()
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Payment initialization failed.')
+      setPayingPlan(null)
+    }
+  }
 
   const handleGoogleLogin = async () => {
     setError('')
@@ -190,6 +319,7 @@ export default function SmhubAuth() {
           displayName: adminName.trim(),
           createdAt: serverTimestamp(),
         })
+        const nowMs = Date.now()
         await setDoc(doc(db, 'schools', sid), {
           schoolName: schoolName.trim(),
           campusSub: campusSub.trim() || 'Main Campus • Maintenance Hub',
@@ -198,6 +328,10 @@ export default function SmhubAuth() {
           ownerUid: cred.user.uid,
           isActive: true,
           isDemo: false,
+          planId: 'trial',
+          planStatus: 'active',
+          trialStartedAt: nowMs,
+          planExpiresAt: nowMs + 14 * 86400000,
           createdAt: serverTimestamp(),
         })
         setSchool({
@@ -205,6 +339,10 @@ export default function SmhubAuth() {
           schoolName: schoolName.trim(),
           campusSub: campusSub.trim() || 'Main Campus • Maintenance Hub',
           isActive: true,
+          planId: 'trial',
+          planStatus: 'active',
+          planExpiresAt: nowMs + 14 * 86400000,
+          trialStartedAt: nowMs,
         })
         setNeedsSetup(false)
       }
@@ -231,6 +369,7 @@ export default function SmhubAuth() {
         displayName: disp,
         createdAt: serverTimestamp(),
       })
+      const nowMs = Date.now()
       await setDoc(doc(db, 'schools', sid), {
         schoolName: schoolName.trim(),
         campusSub: campusSub.trim() || 'Main Campus • Maintenance Hub',
@@ -239,6 +378,10 @@ export default function SmhubAuth() {
         ownerUid: user.uid,
         isActive: true,
         isDemo: false,
+        planId: 'trial',
+        planStatus: 'active',
+        trialStartedAt: nowMs,
+        planExpiresAt: nowMs + 14 * 86400000,
         createdAt: serverTimestamp(),
       })
       setSchool({
@@ -246,6 +389,10 @@ export default function SmhubAuth() {
         schoolName: schoolName.trim(),
         campusSub: campusSub.trim() || 'Main Campus • Maintenance Hub',
         isActive: true,
+        planId: 'trial',
+        planStatus: 'active',
+        planExpiresAt: nowMs + 14 * 86400000,
+        trialStartedAt: nowMs,
       })
       setNeedsSetup(false)
     } catch (err: unknown) {
@@ -305,6 +452,113 @@ export default function SmhubAuth() {
               </div>
             </div>
           </div>
+
+          {error && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
+              {error}
+            </div>
+          )}
+          {payMsg && (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">
+              {payMsg}
+            </div>
+          )}
+
+          {/* Subscription & Plans Card */}
+          {(() => {
+            const currentPlanId = school.planId || 'trial'
+            const isPaid = currentPlanId === 'monthly_49' || currentPlanId === 'yearly_199'
+            const expiresAt = school.planExpiresAt || 0
+            const nowMs = Date.now()
+            const isExpired = school.planStatus === 'expired' || (expiresAt > 0 && nowMs > expiresAt)
+            const daysLeft = expiresAt > nowMs ? Math.ceil((expiresAt - nowMs) / 86400000) : 0
+            const planLabel =
+              currentPlanId === 'yearly_199'
+                ? 'Yearly Pro Plan (₹199/yr)'
+                : currentPlanId === 'monthly_49'
+                ? 'Monthly Pro Plan (₹49/mo)'
+                : '14-Day Free Trial'
+
+            return (
+              <div className="bg-white border border-[#F1E4EA] rounded-2xl overflow-hidden shadow-sm">
+                <div className="bg-gradient-to-r from-[#14B8A6] to-[#2DD4BF] text-white px-5 py-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-bold text-sm">CampusFix Subscription &amp; Plans</div>
+                    <div className="text-[11px] opacity-90">
+                      Current: {planLabel} • {isExpired ? 'Expired' : `${daysLeft} days remaining`}
+                    </div>
+                  </div>
+                  <span
+                    className={`text-xs px-3 py-1 rounded-full font-bold ${
+                      isExpired ? 'bg-red-600 text-white' : 'bg-white/25 text-white'
+                    }`}
+                  >
+                    {isExpired ? 'Expired' : isPaid ? 'Pro Active' : 'Free Trial'}
+                  </span>
+                </div>
+
+                <div className="p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="rounded-xl border border-[#F1E4EA] bg-[#FBF7F9] p-4 flex flex-col justify-between">
+                    <div>
+                      <div className="text-xs font-bold text-slate-500 uppercase">Free Trial</div>
+                      <div className="text-2xl font-extrabold text-slate-900 mt-1">₹0 <span className="text-xs font-semibold text-slate-500">/ 14 days</span></div>
+                      <ul className="mt-3 space-y-1.5 text-xs text-slate-600">
+                        <li>• Up to 10 Maintenance Tasks</li>
+                        <li>• Up to 5 Vendors</li>
+                        <li>• Cloud Sync &amp; WhatsApp Reminders</li>
+                      </ul>
+                    </div>
+                    <div className="mt-4 text-xs font-bold text-slate-500">
+                      {currentPlanId === 'trial' ? '✓ Included on Signup' : 'Starter Tier'}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 flex flex-col justify-between">
+                    <div>
+                      <div className="text-xs font-bold text-indigo-600 uppercase">Monthly Plan</div>
+                      <div className="text-2xl font-extrabold text-slate-900 mt-1">₹49 <span className="text-xs font-semibold text-slate-500">/ month</span></div>
+                      <ul className="mt-3 space-y-1.5 text-xs text-slate-600">
+                        <li>• Unlimited Tasks &amp; Vendors</li>
+                        <li>• Photo Attachments &amp; Follow-ups</li>
+                        <li>• PDF / CSV Statement Exports</li>
+                      </ul>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={payingPlan !== null || user.isAnonymous}
+                      onClick={() => handleUpgradePlan('monthly_49')}
+                      className="mt-4 w-full py-2.5 rounded-xl bg-gradient-to-r from-[#6D5BFF] to-[#8B5CF6] text-white text-xs font-bold shadow disabled:opacity-50"
+                    >
+                      {payingPlan === 'monthly_49' ? 'Processing...' : 'Pay ₹49 with Razorpay'}
+                    </button>
+                  </div>
+
+                  <div className="rounded-xl border-2 border-emerald-400 bg-emerald-50/40 p-4 flex flex-col justify-between relative">
+                    <span className="absolute -top-2.5 right-3 bg-emerald-600 text-white text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">
+                      BEST VALUE • SAVE ₹389
+                    </span>
+                    <div>
+                      <div className="text-xs font-bold text-emerald-700 uppercase">Yearly Plan</div>
+                      <div className="text-2xl font-extrabold text-slate-900 mt-1">₹199 <span className="text-xs font-semibold text-slate-500">/ year</span></div>
+                      <ul className="mt-3 space-y-1.5 text-xs text-slate-600">
+                        <li>• Unlimited Tasks &amp; Vendors (365 days)</li>
+                        <li>• Full Cloud Sync across Devices</li>
+                        <li>• Priority Support &amp; All Updates</li>
+                      </ul>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={payingPlan !== null || user.isAnonymous}
+                      onClick={() => handleUpgradePlan('yearly_199')}
+                      className="mt-4 w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-xs font-bold shadow disabled:opacity-50"
+                    >
+                      {payingPlan === 'yearly_199' ? 'Processing...' : 'Pay ₹199 with Razorpay'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )
+          })()}
 
           <div className="bg-white border border-[#F1E4EA] rounded-2xl overflow-hidden shadow-sm">
             <div className="bg-gradient-to-r from-[#6D5BFF] to-[#8B5CF6] text-white px-5 py-3 flex items-center justify-between">
